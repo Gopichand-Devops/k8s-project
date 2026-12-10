@@ -1,5 +1,3 @@
-
-
 # ---------------------------------------------------------------------------
 # EKS Cluster IAM Role
 # ---------------------------------------------------------------------------
@@ -25,16 +23,28 @@ resource "aws_iam_role_policy_attachment" "example-AmazonEKSClusterPolicy" {
 }
 
 # ---------------------------------------------------------------------------
-# Networking data sources
+# Networking data sources (excluding us-east-1e)
 # ---------------------------------------------------------------------------
 data "aws_vpc" "default" {
   default = true
+}
+
+data "aws_availability_zones" "available" {
+  state = "available"
+  filter {
+    name   = "zone-name"
+    values = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"]
+  }
 }
 
 data "aws_subnets" "public" {
   filter {
     name   = "vpc-id"
     values = [data.aws_vpc.default.id]
+  }
+  filter {
+    name   = "availability-zone"
+    values = data.aws_availability_zones.available.names
   }
 }
 
@@ -45,9 +55,7 @@ resource "aws_eks_cluster" "example" {
   name     = "EKS_CLOUD"
   role_arn = aws_iam_role.example.arn
 
-  # Updated to the latest Amazon EKS supported Kubernetes version (as of July 2026).
-  # Check current versions with: aws eks describe-addon-versions --kubernetes-version <x>
-  # or https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html
+  # Check supported versions with: aws eks describe-cluster-versions --region us-east-1
   version = "1.36"
 
   vpc_config {
