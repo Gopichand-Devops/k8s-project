@@ -23,29 +23,32 @@ resource "aws_iam_role_policy_attachment" "example-AmazonEKSClusterPolicy" {
 }
 
 # ---------------------------------------------------------------------------
-# Networking data sources (excluding us-east-1e)
+# Networking data sources and subnet filtering (excluding us-east-1e)
 # ---------------------------------------------------------------------------
 data "aws_vpc" "default" {
   default = true
 }
 
-data "aws_availability_zones" "available" {
-  state = "available"
-  filter {
-    name   = "zone-name"
-    values = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"]
-  }
-}
-
-data "aws_subnets" "public" {
+data "aws_subnets" "all" {
   filter {
     name   = "vpc-id"
     values = [data.aws_vpc.default.id]
   }
-  filter {
-    name   = "availability-zone"
-    values = data.aws_availability_zones.available.names
-  }
+}
+
+data "aws_subnet" "each" {
+  for_each = toset(data.aws_subnets.all.ids)
+  id       = each.value
+}
+
+locals {
+  eks_subnet_ids = [
+    for id, s in data.aws_subnet.each : id
+    if s.availability_zone != "us-east-1e" && contains(
+      ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"],
+      s.availability_zone
+    )
+  ]
 }
 
 # ---------------------------------------------------------------------------
@@ -59,7 +62,7 @@ resource "aws_eks_cluster" "example" {
   version = "1.36"
 
   vpc_config {
-    subnet_ids              = data.aws_subnets.public.ids
+    subnet_ids              = local.eks_subnet_ids
     endpoint_private_access = false
     endpoint_public_access  = true
   }
@@ -113,7 +116,7 @@ resource "aws_eks_node_group" "example" {
   cluster_name    = aws_eks_cluster.example.name
   node_group_name = "Node-cloud"
   node_role_arn   = aws_iam_role.example1.arn
-  subnet_ids      = data.aws_subnets.public.ids
+  subnet_ids      = local.eks_subnet_ids
 
   # AMI type auto-selects the correct EKS-optimized AMI for the cluster's Kubernetes version.
   ami_type = "AL2023_x86_64_STANDARD"
