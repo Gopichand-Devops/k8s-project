@@ -23,32 +23,75 @@ resource "aws_iam_role_policy_attachment" "example-AmazonEKSClusterPolicy" {
 }
 
 # ---------------------------------------------------------------------------
-# Networking data sources and subnet filtering (excluding us-east-1e)
+# Networking data sources (explicitly only EKS-supported AZs in us-east-1)
 # ---------------------------------------------------------------------------
 data "aws_vpc" "default" {
   default = true
 }
 
-data "aws_subnets" "all" {
+data "aws_subnets" "az_1a" {
   filter {
     name   = "vpc-id"
     values = [data.aws_vpc.default.id]
   }
+  filter {
+    name   = "availability-zone"
+    values = ["us-east-1a"]
+  }
 }
 
-data "aws_subnet" "each" {
-  for_each = toset(data.aws_subnets.all.ids)
-  id       = each.value
+data "aws_subnets" "az_1b" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
+  }
+  filter {
+    name   = "availability-zone"
+    values = ["us-east-1b"]
+  }
+}
+
+data "aws_subnets" "az_1c" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
+  }
+  filter {
+    name   = "availability-zone"
+    values = ["us-east-1c"]
+  }
+}
+
+data "aws_subnets" "az_1d" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
+  }
+  filter {
+    name   = "availability-zone"
+    values = ["us-east-1d"]
+  }
+}
+
+data "aws_subnets" "az_1f" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.default.id]
+  }
+  filter {
+    name   = "availability-zone"
+    values = ["us-east-1f"]
+  }
 }
 
 locals {
-  eks_subnet_ids = [
-    for id, s in data.aws_subnet.each : id
-    if s.availability_zone != "us-east-1e" && contains(
-      ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"],
-      s.availability_zone
-    )
-  ]
+  eks_subnet_ids = distinct(flatten([
+    data.aws_subnets.az_1a.ids,
+    data.aws_subnets.az_1b.ids,
+    data.aws_subnets.az_1c.ids,
+    data.aws_subnets.az_1d.ids,
+    data.aws_subnets.az_1f.ids,
+  ]))
 }
 
 # ---------------------------------------------------------------------------
